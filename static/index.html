@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 이력서 분석 서비스</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f5f7fa;
+      color: #1a1a2e;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 16px 80px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+    header h1 { font-size: 2rem; font-weight: 700; margin-bottom: 8px; }
+    header p  { color: #6b7280; font-size: 1rem; }
+
+    /* ── 스텝 래퍼 ── */
+    .steps {
+      width: 100%;
+      max-width: 580px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ── 카드 ── */
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.07);
+      padding: 32px;
+      transition: box-shadow 0.2s;
+    }
+    .card.disabled {
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .step-badge {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      background: #6366f1;
+      color: #fff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .step-badge.done { background: #22c55e; }
+    .card-header h2 { font-size: 1.05rem; font-weight: 600; }
+
+    /* ── 드롭존 ── */
+    .drop-zone {
+      border: 2px dashed #d1d5db;
+      border-radius: 12px;
+      padding: 36px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: #6366f1;
+      background: #f5f3ff;
+    }
+    .drop-zone .icon { font-size: 2.2rem; margin-bottom: 10px; }
+    .drop-zone p { color: #6b7280; font-size: 0.875rem; line-height: 1.6; }
+    .drop-zone strong { color: #6366f1; }
+    #resume-input { display: none; }
+
+    /* ── 파일 정보 태그 ── */
+    .file-tag {
+      margin-top: 14px;
+      padding: 10px 14px;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: #166534;
+      display: none;
+      align-items: center;
+      gap: 8px;
+    }
+    .file-tag span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-tag button {
+      background: none; border: none; cursor: pointer;
+      color: #166534; font-size: 1rem; line-height: 1;
+    }
+
+    /* ── URL 입력 ── */
+    .url-input-wrap {
+      display: flex;
+      gap: 10px;
+    }
+    .url-input-wrap input {
+      flex: 1;
+      padding: 12px 14px;
+      border: 1.5px solid #d1d5db;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .url-input-wrap input:focus { border-color: #6366f1; }
+    .url-input-wrap input::placeholder { color: #9ca3af; }
+
+    .url-confirm-btn {
+      padding: 12px 18px;
+      background: #6366f1;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s;
+    }
+    .url-confirm-btn:hover { background: #4f46e5; }
+
+    .jd-tag {
+      margin-top: 14px;
+      padding: 10px 14px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: #1e40af;
+      display: none;
+      align-items: center;
+      gap: 8px;
+    }
+    .jd-tag span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .jd-tag button {
+      background: none; border: none; cursor: pointer;
+      color: #1e40af; font-size: 1rem; line-height: 1;
+    }
+
+    /* ── 탭 ── */
+    .tab-bar {
+      display: flex;
+      gap: 0;
+      border: 1.5px solid #e5e7eb;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 10px;
+      background: #f9fafb;
+      border: none;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: #6b7280;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .tab-btn:first-child { border-right: 1.5px solid #e5e7eb; }
+    .tab-btn.active {
+      background: #6366f1;
+      color: #fff;
+      font-weight: 600;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── 직접입력 textarea ── */
+    .jd-textarea {
+      width: 100%;
+      height: 160px;
+      padding: 12px 14px;
+      border: 1.5px solid #d1d5db;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-family: inherit;
+      line-height: 1.6;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .jd-textarea:focus { border-color: #6366f1; }
+    .jd-textarea::placeholder { color: #9ca3af; }
+    .char-counter {
+      text-align: right;
+      font-size: 0.78rem;
+      color: #9ca3af;
+      margin-top: 6px;
+    }
+
+    /* ── JD 미리보기 ── */
+    .jd-preview {
+      margin-top: 14px;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      overflow: hidden;
+      display: none;
+    }
+    .jd-preview-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: #f9fafb;
+      border-bottom: 1px solid #e5e7eb;
+      cursor: pointer;
+      user-select: none;
+    }
+    .jd-preview-header span {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #374151;
+    }
+    .jd-preview-header .meta {
+      font-size: 0.78rem;
+      color: #6b7280;
+      font-weight: 400;
+    }
+    .jd-preview-header .toggle-icon {
+      font-size: 0.8rem;
+      color: #9ca3af;
+      transition: transform 0.2s;
+    }
+    .jd-preview-header.open .toggle-icon { transform: rotate(180deg); }
+    .jd-preview-body {
+      padding: 14px;
+      background: #fff;
+      max-height: 300px;
+      overflow-y: auto;
+      display: none;
+    }
+    .jd-preview-body pre {
+      font-family: inherit;
+      font-size: 0.8rem;
+      line-height: 1.7;
+      color: #374151;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* ── 공통 버튼 ── */
+    .primary-btn {
+      margin-top: 20px;
+      width: 100%;
+      padding: 14px;
+      background: #6366f1;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .primary-btn:hover:not(:disabled) { background: #4f46e5; }
+    .primary-btn:disabled { background: #c7d2fe; cursor: not-allowed; }
+
+    .analyze-btn {
+      background: #0ea5e9;
+    }
+    .analyze-btn:hover:not(:disabled) { background: #0284c7; }
+    .analyze-btn:disabled { background: #bae6fd; }
+
+    /* ── 인라인 메시지 ── */
+    .msg {
+      margin-top: 14px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      line-height: 1.6;
+      display: none;
+    }
+    .msg.success { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+    .msg.error   { background: #fff1f2; border: 1px solid #fecdd3; color: #9f1239; }
+    .msg.info    { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+
+    /* ── 분석 결과 카드 ── */
+    #result-card { display: none; }
+
+    .result-section { margin-bottom: 24px; }
+    .result-section:last-child { margin-bottom: 0; }
+
+    .result-section h3 {
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .result-section ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .result-section ul li {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      line-height: 1.6;
+    }
+
+    .fit-item   { background: #f0fdf4; border-left: 3px solid #22c55e; color: #14532d; }
+    .gap-item   { background: #fff7ed; border-left: 3px solid #f97316; color: #7c2d12; }
+    .strength-item { background: #eff6ff; border-left: 3px solid #3b82f6; color: #1e3a8a; }
+
+    /* ── 스피너 ── */
+    .spinner {
+      display: inline-block;
+      width: 15px; height: 15px;
+      border: 2px solid rgba(255,255,255,0.5);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>AI 이력서 분석 서비스</h1>
+    <p>이력서와 채용공고를 업로드하면 맞춤 분석 리포트를 생성합니다.</p>
+  </header>
+
+  <div class="steps">
+
+    <!-- ── STEP 1: 이력서 업로드 ── -->
+    <div class="card" id="step1-card">
+      <div class="card-header">
+        <div class="step-badge" id="badge1">1</div>
+        <h2>이력서 PDF 업로드</h2>
+      </div>
+
+      <div class="drop-zone" id="drop-zone">
+        <div class="icon">📄</div>
+        <p>여기에 PDF를 드래그하거나<br /><strong>클릭해서 파일을 선택</strong>하세요</p>
+      </div>
+      <input type="file" id="resume-input" accept=".pdf" />
+
+      <div class="file-tag" id="resume-tag">
+        <span id="resume-name"></span>
+        <button onclick="clearResume()">✕</button>
+      </div>
+
+      <button class="primary-btn" id="upload-btn" disabled onclick="uploadResume()">
+        이력서 저장
+      </button>
+      <div class="msg" id="upload-msg"></div>
+    </div>
+
+    <!-- ── STEP 2: 채용공고 입력 ── -->
+    <div class="card disabled" id="step2-card">
+      <div class="card-header">
+        <div class="step-badge" id="badge2">2</div>
+        <h2>채용공고 입력</h2>
+      </div>
+
+      <!-- 탭 선택 -->
+      <div class="tab-bar">
+        <button class="tab-btn active" id="tab-url-btn" onclick="switchTab('url')">🔗 URL로 불러오기</button>
+        <button class="tab-btn" id="tab-text-btn" onclick="switchTab('text')">✏️ 직접 붙여넣기</button>
+      </div>
+
+      <!-- 탭 1: URL 입력 -->
+      <div class="tab-panel active" id="tab-url">
+        <div class="url-input-wrap">
+          <input type="url" id="jd-url-input" placeholder="https://채용공고 링크를 붙여넣으세요" />
+          <button class="url-confirm-btn" id="url-confirm-btn" onclick="confirmJdUrl()">확인</button>
+        </div>
+        <p style="margin-top:10px; font-size:0.78rem; color:#9ca3af;">
+          ※ 이미지로만 구성된 채용공고는 인식이 어려울 수 있습니다. 직접 붙여넣기를 이용해주세요.
+        </p>
+      </div>
+
+      <!-- 탭 2: 직접 입력 -->
+      <div class="tab-panel" id="tab-text">
+        <textarea class="jd-textarea" id="jd-text-input"
+          placeholder="채용공고 본문을 복사해서 여기에 붙여넣으세요.&#10;&#10;직무 소개, 자격 요건, 우대 사항 등을 포함할수록 분석 정확도가 높아집니다."
+          oninput="updateCharCount()"></textarea>
+        <div class="char-counter"><span id="char-count">0</span>자</div>
+        <button class="url-confirm-btn" style="margin-top:10px; width:100%;"
+          onclick="confirmJdText()">확인</button>
+      </div>
+
+      <!-- 등록된 JD 태그 -->
+      <div class="jd-tag" id="jd-tag">
+        <span id="jd-url-display"></span>
+        <button onclick="clearJdUrl()">✕</button>
+      </div>
+
+      <!-- JD 미리보기 (접기/펼치기) -->
+      <div class="jd-preview" id="jd-preview">
+        <div class="jd-preview-header" id="jd-preview-header" onclick="togglePreview()">
+          <span>채용공고 원문 <span class="meta" id="jd-char-count"></span></span>
+          <span class="toggle-icon">▼</span>
+        </div>
+        <div class="jd-preview-body" id="jd-preview-body">
+          <pre id="jd-preview-text"></pre>
+        </div>
+      </div>
+
+      <div class="msg" id="jd-msg"></div>
+    </div>
+
+    <!-- ── STEP 3: 매칭 분석 ── -->
+    <div class="card disabled" id="step3-card">
+      <div class="card-header">
+        <div class="step-badge" id="badge3">3</div>
+        <h2>이력서 ↔ 채용공고 매칭 분석</h2>
+      </div>
+      <p style="font-size:0.875rem; color:#6b7280; margin-bottom:4px;">
+        이력서와 채용공고를 AI가 비교하여 맞춤 분석 리포트를 생성합니다.
+      </p>
+
+      <button class="primary-btn analyze-btn" id="analyze-btn" disabled onclick="runAnalyze()">
+        분석 시작
+      </button>
+      <div class="msg" id="analyze-msg"></div>
+    </div>
+
+    <!-- ── 분석 결과 ── -->
+    <div class="card" id="result-card">
+      <div class="card-header">
+        <div class="step-badge done">✓</div>
+        <h2>분석 결과</h2>
+      </div>
+
+      <div class="result-section">
+        <h3>✅ 잘 맞는 점</h3>
+        <ul id="fit-list"></ul>
+      </div>
+
+      <div class="result-section">
+        <h3>⚠️ 부족한 점</h3>
+        <ul id="gap-list"></ul>
+      </div>
+
+      <div class="result-section">
+        <h3>💡 부각해야 할 강점 Top 3</h3>
+        <ul id="strength-list"></ul>
+      </div>
+    </div>
+
+  </div><!-- /steps -->
+
+  <script>
+    /* ── 상태 ── */
+    let resumeUploaded = false;
+    let jdUrl  = '';   // 등록 여부 플래그 (비어있으면 미등록)
+    let jdText = '';   // 실제 분석에 사용할 JD 원문
+
+    /* ── STEP 1: 이력서 업로드 ── */
+    const dropZone  = document.getElementById('drop-zone');
+    const resumeInput = document.getElementById('resume-input');
+
+    dropZone.addEventListener('click', () => resumeInput.click());
+    resumeInput.addEventListener('change', () => setResumeFile(resumeInput.files[0]));
+
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const f = e.dataTransfer.files[0];
+      if (f?.type === 'application/pdf') setResumeFile(f);
+      else showMsg('upload-msg', 'error', 'PDF 파일만 업로드할 수 있습니다.');
+    });
+
+    function setResumeFile(file) {
+      if (!file) return;
+      resumeInput._file = file;
+      document.getElementById('resume-name').textContent =
+        `${file.name}  (${(file.size / 1024).toFixed(1)} KB)`;
+      document.getElementById('resume-tag').style.display = 'flex';
+      document.getElementById('upload-btn').disabled = false;
+      hideMsg('upload-msg');
+    }
+
+    function clearResume() {
+      resumeInput.value = '';
+      resumeInput._file = null;
+      document.getElementById('resume-tag').style.display = 'none';
+      document.getElementById('upload-btn').disabled = true;
+      hideMsg('upload-msg');
+    }
+
+    async function uploadResume() {
+      const file = resumeInput._file;
+      if (!file) return;
+
+      setBtn('upload-btn', true, '저장 중...');
+      hideMsg('upload-msg');
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      try {
+        const res = await fetch('/ingest/resume', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (res.ok) {
+          showMsg('upload-msg', 'success', `✅ 저장 완료 — ${data.chunks}개 청크로 분석됐습니다.`);
+          // 뱃지 완료 표시 + Step 2 활성화
+          markDone('badge1');
+          resumeUploaded = true;
+          enableCard('step2-card');
+          checkAnalyzeReady();
+        } else {
+          showMsg('upload-msg', 'error', `❌ ${data.detail ?? JSON.stringify(data)}`);
+        }
+      } catch (err) {
+        showMsg('upload-msg', 'error', `❌ 요청 실패: ${err.message}`);
+      } finally {
+        setBtn('upload-btn', false, '이력서 저장');
+      }
+    }
+
+    /* ── STEP 2: 탭 전환 ── */
+    function switchTab(tab) {
+      document.getElementById('tab-url').classList.toggle('active', tab === 'url');
+      document.getElementById('tab-text').classList.toggle('active', tab === 'text');
+      document.getElementById('tab-url-btn').classList.toggle('active', tab === 'url');
+      document.getElementById('tab-text-btn').classList.toggle('active', tab === 'text');
+      clearJdUrl();
+    }
+
+    function updateCharCount() {
+      const len = document.getElementById('jd-text-input').value.length;
+      document.getElementById('char-count').textContent = len.toLocaleString();
+    }
+
+    /* ── STEP 2: 직접 입력 확인 ── */
+    async function confirmJdText() {
+      const text = document.getElementById('jd-text-input').value.trim();
+      if (!text) { showMsg('jd-msg', 'error', '❌ 채용공고 내용을 입력해주세요.'); return; }
+
+      const formData = new FormData();
+      formData.append('jd_text', text);
+
+      try {
+        const res = await fetch('/jd/text', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) { showMsg('jd-msg', 'error', `❌ ${data.detail}`); return; }
+        applyJdResult('직접 입력 텍스트', data);
+      } catch (err) {
+        showMsg('jd-msg', 'error', `❌ 요청 실패: ${err.message}`);
+      }
+    }
+
+    /* ── STEP 2: URL 확인 ── */
+    async function confirmJdUrl() {
+      const input = document.getElementById('jd-url-input');
+      const url = input.value.trim();
+
+      if (!url) { showMsg('jd-msg', 'error', '❌ URL을 입력해주세요.'); return; }
+      try { new URL(url); }
+      catch { showMsg('jd-msg', 'error', '❌ 올바른 URL 형식이 아닙니다.'); return; }
+
+      // 버튼 로딩 상태
+      const confirmBtn = document.querySelector('.url-confirm-btn');
+      confirmBtn.disabled = true;
+      confirmBtn.innerHTML = '<span class="spinner" style="border-color:rgba(255,255,255,.5);border-top-color:#fff;"></span>읽는 중...';
+      hideMsg('jd-msg');
+      document.getElementById('jd-preview').style.display = 'none';
+
+      const formData = new FormData();
+      formData.append('jd_url', url);
+
+      try {
+        const res = await fetch('/jd/preview', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (!res.ok) {
+          showMsg('jd-msg', 'error', `❌ ${data.detail ?? '크롤링 실패'}`);
+          return;
+        }
+
+        applyJdResult(url, data);
+
+      } catch (err) {
+        showMsg('jd-msg', 'error', `❌ 요청 실패: ${err.message}`);
+      } finally {
+        confirmBtn.disabled = false;
+        confirmBtn.innerHTML = '확인';
+      }
+    }
+
+    /* ── JD 등록 공통 처리 ── */
+    function applyJdResult(label, data) {
+      jdUrl = label; // analyze 시 jdUrl 대신 jdText를 직접 쓰므로 플래그용
+      jdText = data.text;
+
+      document.getElementById('jd-url-display').textContent =
+        label.startsWith('http') ? label : `직접 입력 (${data.length.toLocaleString()}자)`;
+      document.getElementById('jd-tag').style.display = 'flex';
+
+      document.getElementById('jd-char-count').textContent =
+        `— ${data.length.toLocaleString()}자 추출`;
+      document.getElementById('jd-preview-text').textContent = data.text;
+      document.getElementById('jd-preview').style.display = 'block';
+
+      showMsg('jd-msg', 'success',
+        `✅ 채용공고 원문 ${data.length.toLocaleString()}자를 불러왔습니다. 아래에서 내용을 확인하세요.`);
+      markDone('badge2');
+      enableCard('step3-card');
+      checkAnalyzeReady();
+    }
+
+    function togglePreview() {
+      const header = document.getElementById('jd-preview-header');
+      const body   = document.getElementById('jd-preview-body');
+      const isOpen = header.classList.toggle('open');
+      body.style.display = isOpen ? 'block' : 'none';
+    }
+
+    function clearJdUrl() {
+      jdUrl = '';
+      jdText = '';
+      document.getElementById('jd-url-input').value = '';
+      document.getElementById('jd-text-input').value = '';
+      document.getElementById('char-count').textContent = '0';
+      document.getElementById('jd-tag').style.display = 'none';
+      document.getElementById('jd-preview').style.display = 'none';
+      document.getElementById('jd-preview-body').style.display = 'none';
+      document.getElementById('jd-preview-header').classList.remove('open');
+      document.getElementById('badge2').textContent = '2';
+      document.getElementById('badge2').classList.remove('done');
+      hideMsg('jd-msg');
+      checkAnalyzeReady();
+    }
+
+    /* ── STEP 3: 매칭 분석 ── */
+    function checkAnalyzeReady() {
+      document.getElementById('analyze-btn').disabled = !(resumeUploaded && jdUrl);
+    }
+
+    async function runAnalyze() {
+      setBtn('analyze-btn', true, '분석 중...');
+      hideMsg('analyze-msg');
+      document.getElementById('result-card').style.display = 'none';
+
+      // URL·직접입력 모두 추출된 텍스트를 jd_text로 전송
+      const formData = new FormData();
+      formData.append('jd_text', jdText);
+
+      try {
+        const res = await fetch('/analyze', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (res.ok) {
+          markDone('badge3');
+          renderResult(data);
+        } else if (res.status === 429) {
+          showMsg('analyze-msg', 'error',
+            `⏳ API 호출 한도 초과 (429)\n\n${data.detail}`);
+        } else {
+          showMsg('analyze-msg', 'error', `❌ ${data.detail ?? JSON.stringify(data)}`);
+        }
+      } catch (err) {
+        showMsg('analyze-msg', 'error', `❌ 요청 실패: ${err.message}`);
+      } finally {
+        setBtn('analyze-btn', false, '분석 시작');
+      }
+    }
+
+    function renderResult(data) {
+      fillList('fit-list',      data.fit_points    ?? [], 'fit-item');
+      fillList('gap-list',      data.gap_points    ?? [], 'gap-item');
+      fillList('strength-list', data.top_strengths ?? [], 'strength-item');
+      document.getElementById('result-card').style.display = 'block';
+      document.getElementById('result-card').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function fillList(id, items, cls) {
+      const ul = document.getElementById(id);
+      ul.innerHTML = '';
+      items.forEach(text => {
+        const li = document.createElement('li');
+        li.className = cls;
+        li.textContent = text;
+        ul.appendChild(li);
+      });
+    }
+
+    /* ── 유틸 ── */
+    function showMsg(id, type, text) {
+      const el = document.getElementById(id);
+      el.className = `msg ${type}`;
+      el.textContent = text;
+      el.style.display = 'block';
+    }
+    function hideMsg(id) {
+      const el = document.getElementById(id);
+      el.style.display = 'none';
+    }
+    function setBtn(id, disabled, label) {
+      const btn = document.getElementById(id);
+      btn.disabled = disabled;
+      btn.innerHTML = disabled ? `<span class="spinner"></span>${label}` : label;
+    }
+    function enableCard(id) {
+      document.getElementById(id).classList.remove('disabled');
+    }
+    function markDone(badgeId) {
+      const b = document.getElementById(badgeId);
+      b.textContent = '✓';
+      b.classList.add('done');
+    }
+  </script>
+
+</body>
+</html>

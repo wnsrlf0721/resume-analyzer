@@ -1,0 +1,28 @@
+# FastAPI 서버
+fastapi==0.111.0
+uvicorn[standard]==0.29.0
+
+# LangChain 핵심
+langchain==0.3.25
+langchain-google-genai==2.1.4
+langchain-community==0.3.24
+
+# 벡터 DB
+chromadb==0.5.0
+langchain-chroma==0.2.4
+
+# PDF 파싱
+pymupdf==1.24.3
+
+# HTML 크롤링
+beautifulsoup4==4.12.3
+requests==2.32.2
+
+# GitHub 파싱
+PyGithub==2.3.0
+
+# 환경변수
+python-dotenv==1.0.1
+
+# 파일 업로드
+python-multipart==0.0.9
